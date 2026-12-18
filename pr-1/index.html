@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo site 0.1.0</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 3rem auto; max-width: 40rem; padding: 0 1rem; color: #1f2328; }
+    .env { display: inline-block; padding: 0.25rem 0.75rem; border-radius: 999px; font-weight: 600; background: #eaeef2; }
+    .env[data-env="production"] { background: #dafbe1; color: #116329; }
+    .env[data-env="rc"] { background: #fff8c5; color: #7d4e00; }
+    .env[data-env="staging"] { background: #ddf4ff; color: #0550ae; }
+    .env[data-env="preview"] { background: #fbefff; color: #8250df; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem 1.5rem; }
+    dt { color: #59636e; }
+    dd { margin: 0; }
+    code { font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <p><span class="env" id="env">not deployed</span></p>
+  <h1>Demo site 0.1.0</h1>
+  <h2>Build</h2>
+  <p>Built once per commit. The same files are promoted between environments.</p>
+  <dl>
+    <dt>Version</dt><dd>0.1.0</dd>
+    <dt>Commit</dt><dd><code>d60e354</code> Simulate a PR, staging, rc and production release flow</dd>
+    <dt>Built at</dt><dd>2026-12-18T18:59:30Z</dd>
+    <dt>Build run</dt><dd><a href="https://github.com/sch/github-deployment-gate/actions/runs/50366343839">50366343839</a></dd>
+  </dl>
+  <h2>Deployment</h2>
+  <p>Written by the deploy job into <code>config.js</code>.</p>
+  <dl>
+    <dt>Environment</dt><dd id="deploy-env">-</dd>
+    <dt>Deployed from</dt><dd id="deploy-ref">-</dd>
+    <dt>Deployed at</dt><dd id="deploy-at">-</dd>
+    <dt>Deploy run</dt><dd id="deploy-run">-</dd>
+  </dl>
+  <script src="config.js"></script>
+  <script>
+    const config = window.deployConfig;
+    if (config) {
+      const env = document.getElementById("env");
+      env.textContent = config.environment;
+      env.dataset.env = config.environment;
+      document.getElementById("deploy-env").textContent = config.environment;
+      document.getElementById("deploy-ref").textContent = config.ref;
+      document.getElementById("deploy-at").textContent = config.deployedAt;
+      const link = document.createElement("a");
+      link.href = config.runUrl;
+      link.textContent = config.runUrl.split("/").pop();
+      document.getElementById("deploy-run").replaceChildren(link);
+    }
+  </script>
+</body>
+</html>
