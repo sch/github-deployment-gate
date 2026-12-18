@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deployment gate demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 3rem auto; max-width: 40rem; padding: 0 1rem; color: #1f2328; }
+    td { padding: 0.25rem 1.5rem 0.25rem 0; }
+  </style>
+</head>
+<body>
+  <h1>Deployment gate demo</h1>
+  <p>Each folder stands in for a real host.</p>
+  <table>
+    <tr><td><a href="production/">/production/</a></td><td>website.com</td><td>promoted rc build, after approval</td></tr>
+    <tr><td><a href="rc/">/rc/</a></td><td>rc.website.com</td><td>latest <code>v*</code> tag</td></tr>
+    <tr><td><a href="staging/">/staging/</a></td><td>staging.website.com</td><td>latest commit on main</td></tr>
+    <tr><td>/pr-N/</td><td>PR previews</td><td>latest commit on pull request N</td></tr>
+  </table>
+</body>
+</html>
