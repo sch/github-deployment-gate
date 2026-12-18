@@ -1,0 +1,57 @@
+# Builds every pull request commit and every push to main.
+#
+# - Pull requests deploy to the `preview` environment at /pr-N/. It has no
+#   protection rules, so no one approves these.
+# - main deploys to the `staging` environment at /staging/. Its branch policy
+#   allows only main.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A new commit on a pull request cancels that pull request's older run.
+# Runs on main always finish, so every main commit has a build that a release
+# tag can use.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  build:
+    uses: ./.github/workflows/_build.yml
+    permissions:
+      contents: read
+    with:
+      sha: ${{ github.event.pull_request.head.sha || github.sha }}
+
+  preview:
+    if: github.event_name == 'pull_request'
+    needs: build
+    uses: ./.github/workflows/_deploy.yml
+    permissions:
+      actions: read
+      contents: write
+      pages: read
+    with:
+      environment: preview
+      folder: pr-${{ github.event.pull_request.number }}
+      sha: ${{ github.event.pull_request.head.sha }}
+      build-run-id: ${{ github.run_id }}
+
+  staging:
+    if: github.event_name == 'push'
+    needs: build
+    uses: ./.github/workflows/_deploy.yml
+    permissions:
+      actions: read
+      contents: write
+      pages: read
+    with:
+      environment: staging
+      folder: staging
+      sha: ${{ github.sha }}
+      build-run-id: ${{ github.run_id }}

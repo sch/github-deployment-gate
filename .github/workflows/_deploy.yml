@@ -1,0 +1,73 @@
+# Deploys a build to one environment.
+#
+# The `environment` key must be set here, in the called workflow. A job that
+# calls a reusable workflow cannot set it. The environment's protection rules
+# (branch and tag policies, required reviewers) are configured in the
+# repository settings, not in YAML.
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment to deploy to.
+        type: string
+        required: true
+      folder:
+        description: Folder on GitHub Pages that stands in for the host.
+        type: string
+        required: true
+      sha:
+        description: Commit whose build artifact to deploy.
+        type: string
+        required: true
+      build-run-id:
+        description: Workflow run that uploaded the build artifact.
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # download the artifact from the build run
+      contents: write # push to gh-pages
+      pages: read # wait for the Pages build
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download build ${{ inputs.sha }}
+        uses: actions/download-artifact@v8
+        with:
+          name: site-${{ inputs.sha }}
+          path: site
+          run-id: ${{ inputs.build-run-id }}
+          github-token: ${{ github.token }}
+
+      - name: Check out gh-pages
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: pages
+
+      - name: Deploy to /${{ inputs.folder }}/
+        id: deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_REF: "${{ github.event.pull_request && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}"
+          ENVIRONMENT: ${{ inputs.environment }}
+          FOLDER: ${{ inputs.folder }}
+        run: |
+          ./scripts/deploy.sh site pages "$FOLDER" "$ENVIRONMENT"
+          # Becomes the deployment's URL ("View deployment" on the PR and
+          # the Deployments page), like the URL a Netlify deploy returns.
+          site_url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)
+          echo "url=${site_url%/}/$FOLDER/" >> "$GITHUB_OUTPUT"

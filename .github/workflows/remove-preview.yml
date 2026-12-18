@@ -1,0 +1,54 @@
+# When a pull request closes, removes its /pr-N/ folder from GitHub Pages and
+# marks its preview deployments inactive. The PR then no longer shows a live
+# "View deployment" link.
+name: Remove preview
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  remove:
+    name: Remove PR preview
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push to gh-pages
+      deployments: write # mark deployments inactive
+      pages: read # wait for the Pages build
+    steps:
+      # Use the scripts on the default branch; the PR's own branch may be
+      # deleted or unmerged.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Check out gh-pages
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: pages
+
+      - name: Remove /pr-${{ github.event.pull_request.number }}/
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          rm -rf "pages/pr-$NUMBER"
+          ./scripts/publish-pages.sh pages "Remove preview for PR #$NUMBER"
+
+      - name: Mark preview deployments inactive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          ids=$(gh api --paginate "repos/$REPO/deployments?environment=preview" \
+            --jq ".[] | select(.ref == \"$HEAD_REF\" or .ref == \"refs/pull/$NUMBER/merge\") | .id")
+          for id in $ids; do
+            gh api --silent -X POST "repos/$REPO/deployments/$id/statuses" -f state=inactive
+            echo "Marked deployment $id inactive"
+          done

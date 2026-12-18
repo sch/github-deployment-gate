@@ -1,0 +1,104 @@
+# Pushing a `v*` tag, or publishing a GitHub release that creates one, starts
+# a release:
+#
+# 1. Find the build that CI already made for the tagged commit on main.
+#    Releases never rebuild.
+# 2. Deploy that build to `rc` at /rc/. Its tag policy allows only `v*`.
+# 3. Deploy the same build to `production` at /production/. This job waits
+#    for a required reviewer to approve it under "Review deployments".
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+jobs:
+  find-build:
+    name: Find main build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check that the tag matches VERSION
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(cat VERSION)
+          if [[ "$TAG" != "v$version" ]]; then
+            echo "::error::Tag $TAG does not match VERSION ($version). Bump VERSION on main, then tag that commit."
+            exit 1
+          fi
+
+      - name: Find the CI run that built this commit on main
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          # The main push and the tag push can arrive together, so allow a
+          # minute for the CI run to appear.
+          for _ in $(seq 1 12); do
+            run_id=$(gh run list -R "$REPO" --workflow ci.yml --event push \
+              --branch main --commit "$SHA" --json databaseId --jq '.[0].databaseId')
+            [[ -n "$run_id" ]] && break
+            sleep 5
+          done
+          if [[ -z "$run_id" ]]; then
+            echo "::error::No CI run on main built ${SHA:0:7}. Tag a commit that is on main."
+            exit 1
+          fi
+
+          echo "Waiting for CI run $run_id"
+          gh run watch -R "$REPO" "$run_id" --interval 10 > /dev/null
+
+          artifact=$(gh api "repos/$REPO/actions/runs/$run_id/artifacts" \
+            --jq ".artifacts[] | select(.name == \"site-$SHA\") | .id")
+          if [[ -z "$artifact" ]]; then
+            echo "::error::CI run $run_id has no build artifact for ${SHA:0:7}"
+            exit 1
+          fi
+
+          echo "Using build from CI run $run_id"
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+
+  rc:
+    needs: find-build
+    uses: ./.github/workflows/_deploy.yml
+    permissions:
+      actions: read
+      contents: write
+      pages: read
+    with:
+      environment: rc
+      folder: rc
+      sha: ${{ github.sha }}
+      build-run-id: ${{ needs.find-build.outputs.run-id }}
+
+  production:
+    needs: [find-build, rc]
+    # Lets one production deploy wait for review at a time. A newer release
+    # queues behind an older one that is still waiting, and replaces any
+    # release already queued there.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    uses: ./.github/workflows/_deploy.yml
+    permissions:
+      actions: read
+      contents: write
+      pages: read
+    with:
+      environment: production
+      folder: production
+      sha: ${{ github.sha }}
+      build-run-id: ${{ needs.find-build.outputs.run-id }}
