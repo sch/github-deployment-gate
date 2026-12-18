@@ -1,0 +1,35 @@
+# Builds the site for one commit and uploads it as the artifact
+# `site-<sha>`. Later deploys find the build by commit, the way wallaby finds
+# its build in S3.
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Commit to build.
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Build
+        run: ./scripts/build.sh site
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site-${{ inputs.sha }}
+          path: site
+          if-no-files-found: error
